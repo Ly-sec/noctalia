@@ -562,6 +562,26 @@
       "weather": "Weather"
     },
     "weather": {
+      "alerts": {
+        "empty": "No warnings returned for this area.",
+        "details": "Show weather warning details",
+        "forecast": "Forecast",
+        "issuer-severity": "{issuer} · {severity}",
+        "loading": "Checking for weather warnings…",
+        "severity": {
+          "extreme": "Extreme",
+          "minor": "Minor",
+          "moderate": "Moderate",
+          "severe": "Severe",
+          "unknown": "Unknown"
+        },
+        "source": "Source: adminForge (FOSS Public Alert Server)",
+        "stale": "{headline} (update unavailable)",
+        "start": "From {start} (local time)",
+        "title": "Warnings",
+        "unavailable": "Warning data unavailable; any displayed warnings may be outdated.",
+        "validity": "{start} – {end} (local time)"
+      },
       "daily": {
         "tooltip": {
           "condition": "Condition",
@@ -3388,6 +3408,10 @@
           "description": "Show visual weather effects",
           "label": "Weather Effects"
         },
+        "weather-alerts": {
+          "description": "Check official weather warnings near your location via alerts.adminforge.de",
+          "label": "Weather Warnings"
+        },
         "weather-refresh-interval": {
           "description": "How often to refresh weather data (minutes)",
           "label": "Refresh Interval"
@@ -5128,6 +5152,10 @@
         "show-active-indicator": {
           "description": "Show a small dot below the active window icon in the taskbar",
           "label": "Active Window Indicator"
+        },
+        "show-alerts": {
+          "description": "Show a warning icon and warning information when weather warnings are enabled",
+          "label": "Show Weather Warnings"
         },
         "show-all-outputs": {
           "description": "Include windows from every monitor on this widget",

@@ -18,6 +18,7 @@ public:
     int maxWidth = 160;
     bool showCondition = true;
     bool showTemperature = true;
+    bool showAlerts = false;
     GlyphPosition glyphPosition = GlyphPosition::Before;
     bool peek = false;
     int peekDelayMs = kBarRevealDelayMs;
@@ -36,6 +37,7 @@ private:
   float m_maxWidth = 160.0F;
   bool m_showCondition = true;
   bool m_showTemperature = true;
+  bool m_showAlerts = false;
   GlyphPosition m_glyphPosition = GlyphPosition::Before;
   InputArea* m_area = nullptr;
   Glyph* m_glyph = nullptr;

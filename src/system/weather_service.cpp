@@ -263,13 +263,14 @@ namespace {
 } // namespace
 
 WeatherService::WeatherService(ConfigService& configService, HttpClient& httpClient)
-    : m_configService(configService), m_httpClient(httpClient) {}
+    : m_configService(configService), m_httpClient(httpClient), m_alerts(httpClient, [this] { notifyChanged(); }) {}
 
 void WeatherService::initialize() {
   m_activeConfig = m_configService.config().weather;
   m_configService.addReloadCallback([this] { onConfigReload(); });
   loadCache();
   requestRefresh();
+  syncAlertContext();
 }
 
 void WeatherService::addChangeCallback(ChangeCallback callback) { m_callbacks.push_back(std::move(callback)); }
@@ -284,6 +285,7 @@ void WeatherService::setLocation(
     if (m_hasLocation || m_snapshot.valid || !m_error.empty()) {
       m_hasLocation = false;
       clearState();
+      syncAlertContext();
       notifyChanged();
     }
     return;
@@ -300,29 +302,34 @@ void WeatherService::setLocation(
 
   if (coordinatesChanged) {
     requestRefresh();
+    syncAlertContext();
   }
   notifyChanged();
 }
 
 int WeatherService::pollTimeoutMs() const {
+  const int alertTimeout = m_alerts.pollTimeoutMs();
   if (!m_activeConfig.enabled || m_requestKind != RequestKind::None) {
-    return -1;
+    return alertTimeout;
   }
   if (m_refreshQueued) {
     return 0;
   }
   if (!m_hasLocation) {
-    return -1;
+    return alertTimeout;
   }
 
   const auto now = Clock::now();
   if (m_nextRefreshAt <= now) {
     return 0;
   }
-  return static_cast<int>(std::chrono::ceil<std::chrono::milliseconds>(m_nextRefreshAt - now).count());
+  const int forecastTimeout =
+      static_cast<int>(std::chrono::ceil<std::chrono::milliseconds>(m_nextRefreshAt - now).count());
+  return alertTimeout < 0 ? forecastTimeout : std::min(forecastTimeout, alertTimeout);
 }
 
 void WeatherService::tick() {
+  m_alerts.tick();
   if (m_requestKind != RequestKind::None) {
     return;
   }
@@ -464,6 +471,7 @@ void WeatherService::onConfigReload() {
   const WeatherConfig previousConfig = m_activeConfig;
   const WeatherConfig nextConfig = m_configService.config().weather;
   if (previousConfig == nextConfig) {
+    syncAlertContext();
     return;
   }
 
@@ -471,6 +479,7 @@ void WeatherService::onConfigReload() {
   m_error.clear();
   if (!m_activeConfig.enabled) {
     clearState();
+    syncAlertContext();
     notifyChanged();
     return;
   }
@@ -484,7 +493,18 @@ void WeatherService::onConfigReload() {
   } else {
     requestRefresh();
   }
+  syncAlertContext();
   notifyChanged();
+}
+
+void WeatherService::syncAlertContext() {
+  std::optional<WeatherCoordinates> coordinates;
+  if (m_hasLocation && coordinatesValid()) {
+    coordinates = WeatherCoordinates{m_resolvedLatitude, m_resolvedLongitude};
+  }
+  m_alerts.setContext(
+      m_activeConfig.enabled && m_activeConfig.alerts, !m_configService.config().shell.offlineMode, coordinates
+  );
 }
 
 void WeatherService::clearState() {

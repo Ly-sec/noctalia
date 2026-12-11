@@ -1,6 +1,7 @@
 #pragma once
 
 #include "config/config_types.h"
+#include "system/weather_alert_service.h"
 
 #include <chrono>
 #include <cstdint>
@@ -97,11 +98,6 @@ struct WeatherSnapshot {
   std::chrono::system_clock::time_point fetchedAt;
 };
 
-struct WeatherCoordinates {
-  double latitude = 0.0;
-  double longitude = 0.0;
-};
-
 class WeatherService {
 public:
   using ChangeCallback = std::function<void()>;
@@ -126,6 +122,7 @@ public:
   bool hasData() const noexcept { return m_snapshot.valid; }
   const std::string& error() const noexcept { return m_error; }
   const WeatherSnapshot& snapshot() const noexcept { return m_snapshot; }
+  const WeatherAlertService& alerts() const noexcept { return m_alerts; }
   bool useImperial() const noexcept;
   double displayTemperature(double celsius) const noexcept;
   const char* displayTemperatureUnit() const noexcept;
@@ -141,6 +138,7 @@ private:
   };
 
   void onConfigReload();
+  void syncAlertContext();
   void clearState();
   void notifyChanged();
   void startWeatherFetch();
@@ -156,6 +154,7 @@ private:
 
   ConfigService& m_configService;
   HttpClient& m_httpClient;
+  WeatherAlertService m_alerts;
   WeatherConfig m_activeConfig;
   std::vector<ChangeCallback> m_callbacks;
   WeatherSnapshot m_snapshot;

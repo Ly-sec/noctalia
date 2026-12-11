@@ -1415,6 +1415,7 @@ struct WeatherConfig {
   bool effects = true;
   std::int32_t refreshMinutes = 30;
   std::string unit = "metric";
+  bool alerts = false;
 
   bool operator==(const WeatherConfig&) const = default;
 };

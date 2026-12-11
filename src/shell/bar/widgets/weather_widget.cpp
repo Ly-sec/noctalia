@@ -29,7 +29,8 @@ namespace {
 
 WeatherWidget::WeatherWidget(WeatherService* weather, wl_output* /*output*/, Options options)
     : m_weather(weather), m_maxWidth(static_cast<float>(options.maxWidth)), m_showCondition(options.showCondition),
-      m_showTemperature(options.showTemperature), m_glyphPosition(options.glyphPosition) {
+      m_showTemperature(options.showTemperature), m_showAlerts(options.showAlerts),
+      m_glyphPosition(options.glyphPosition) {
   setPeek(options.peek, options.peekDelayMs);
 }
 
@@ -68,7 +69,6 @@ void WeatherWidget::doLayout(Renderer& renderer, float containerWidth, float con
   sync(renderer);
 
   m_glyph->setGlyphSize(Style::baseGlyphSize * m_contentScale);
-  m_glyph->setColor(widgetIconColorOr(colorSpecFromRole(ColorRole::OnSurface)));
   m_glyph->measure(renderer);
   m_label->setTextAlign(m_isVertical ? TextAlign::Center : TextAlign::Start);
   m_label->setMaxWidth(m_isVertical ? containerWidth : (m_maxWidth * m_contentScale));
@@ -129,12 +129,20 @@ void WeatherWidget::sync(Renderer& renderer) {
     text = m_isVertical ? kVerticalUnavailable : i18n::tr("bar.widgets.weather.error");
   }
 
+  const bool hasAlerts = m_showAlerts && m_weather != nullptr && !m_weather->alerts().alerts().empty();
+  if (hasAlerts) {
+    glyph = "alert-triangle";
+  }
+  const ColorRole iconRole = !hasAlerts                                               ? ColorRole::OnSurface
+      : m_weather->alerts().alerts().front().severity >= WeatherAlertSeverity::Severe ? ColorRole::Error
+                                                                                      : ColorRole::Tertiary;
+  m_glyph->setColor(widgetIconColorOr(colorSpecFromRole(iconRole)));
+
   bool changed = false;
 
   if (glyph != m_lastGlyph) {
     m_lastGlyph = glyph;
     m_glyph->setGlyph(glyph);
-    m_glyph->setColor(widgetIconColorOr(colorSpecFromRole(ColorRole::OnSurface)));
     m_glyph->measure(renderer);
     changed = true;
   }
@@ -155,8 +163,27 @@ void WeatherWidget::sync(Renderer& renderer) {
     return;
   }
 
-  if (m_weather == nullptr || !m_weather->hasData()) {
+  if (m_weather == nullptr) {
     m_area->clearTooltip();
+    return;
+  }
+
+  std::vector<TooltipRow> rows;
+  const auto& alerts = m_weather->alerts();
+  if (hasAlerts) {
+    rows.push_back({i18n::tr("control-center.weather.alerts.title"), std::to_string(alerts.alerts().size())});
+  }
+  if (m_showAlerts && alerts.status() == WeatherAlertStatus::Unavailable) {
+    rows.push_back(
+        {i18n::tr("control-center.weather.alerts.title"), i18n::tr("control-center.weather.alerts.unavailable")}
+    );
+  }
+  if (!m_weather->hasData()) {
+    if (rows.empty()) {
+      m_area->clearTooltip();
+    } else {
+      m_area->setTooltip(std::move(rows));
+    }
     return;
   }
 
@@ -169,7 +196,6 @@ void WeatherWidget::sync(Renderer& renderer) {
   const auto& apparentTemp = snapshot.current.apparentTemperatureC;
   const double displayWind = imperial ? snapshot.current.windSpeedKmh * 0.621371 : snapshot.current.windSpeedKmh;
 
-  std::vector<TooltipRow> rows;
   rows.push_back(
       {i18n::tr("bar.widgets.weather.tooltip.condition"),
        WeatherService::shortDescriptionForCode(snapshot.current.weatherCode)}

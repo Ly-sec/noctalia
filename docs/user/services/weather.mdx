@@ -11,6 +11,7 @@ enabled         = true
 refresh_minutes = 30
 unit            = "metric"      # metric | imperial
 effects         = true          # visual weather effects
+alerts          = false         # official weather warnings (opt-in)
 ```
 
 Weather consumes the coordinates resolved by [`[location]`](/noctalia/services/location/) - set `auto_locate` or `address` there. When a location is available, Noctalia fetches current weather plus a 6-day forecast. Configure under **Settings → Location → Weather**.
@@ -18,3 +19,9 @@ Weather consumes the coordinates resolved by [`[location]`](/noctalia/services/l
 Weather data is provided by [Open-Meteo](https://open-meteo.com/). See the [Open-Meteo privacy policy](https://open-meteo.com/en/terms#privacy) for how requests to that service are handled.
 
 Enabling weather adds a `Weather` tab to the control center. The bar `weather` widget type also requires weather to be enabled.
+
+### Official weather warnings
+
+Set `alerts = true` to check for official weather warnings using [adminForge's FOSS Public Alert Server](https://alerts.adminforge.de/config/). This experimental feature is disabled by default. It queries a regional bounding box extending approximately 20 km from your configured coordinates every 15 minutes while online. The Weather tab shows a warning banner above the forecast. Select the banner to read the official warning text, issuing authority and validity period. Set `show_alerts = true` on a [weather bar widget](/noctalia/bar/widgets/weather/) to show its warning icon and tooltip information as well.
+
+Coverage varies by region and upstream availability. No returned warnings does not guarantee that conditions are safe. Keep using your local official warning channels. No requests are sent in offline mode.

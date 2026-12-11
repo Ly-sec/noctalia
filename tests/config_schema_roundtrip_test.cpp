@@ -335,7 +335,7 @@ location = "https://example.invalid/bad"
         .soundTheme = "freedesktop",
         .spectrumFrameRate = 144
     };
-    c.weather = WeatherConfig{false, false, 17, "imperial"};
+    c.weather = WeatherConfig{false, false, 17, "imperial", true};
     c.osd.position = "bottom_left";
     c.osd.positionVertical = "top_right";
     c.osd.orientation = "vertical";

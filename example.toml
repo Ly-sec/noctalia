@@ -316,6 +316,7 @@ enabled         = false
 refresh_minutes = 30
 unit            = "celsius"         # celsius | fahrenheit
 effects         = true              # visual weather effects
+alerts          = false             # official weather warnings via adminForge
 # Weather uses the coordinates resolved by [location] (see below).
 
 # ── Audio ─────────────────────────────────────────────────────────────────────

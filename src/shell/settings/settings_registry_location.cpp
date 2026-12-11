@@ -142,6 +142,15 @@ namespace settings::registry {
       e.visibleWhen = weatherOn;
       entries.push_back(std::move(e));
     }
+    {
+      auto e = makeEntry(
+          SettingsSection::Location, "weather", tr("settings.schema.services.weather-alerts.label"),
+          tr("settings.schema.services.weather-alerts.description"), {"weather", "alerts"},
+          ToggleSetting{cfg.weather.alerts}, "forecast"
+      );
+      e.visibleWhen = weatherOn;
+      entries.push_back(std::move(e));
+    }
 
     if (!env.gammaControlAvailable) {
       entries.push_back(makeEntry(

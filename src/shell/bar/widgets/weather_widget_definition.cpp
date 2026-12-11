@@ -30,6 +30,9 @@ const noctalia::bar::WidgetDefinition<WeatherWidget::Options>& weatherWidgetDefi
           field<&Options::showTemperature>({
               .key = "show_temperature",
           }),
+          field<&Options::showAlerts>({
+              .key = "show_alerts",
+          }),
           glyphPositionField<Options>(textShown),
           peekField<Options>(textShown),
           peekDelayField<Options>(textShown),

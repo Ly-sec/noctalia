@@ -3,6 +3,7 @@
 #include "config/config_service.h"
 #include "core/log.h"
 #include "i18n/i18n.h"
+#include "net/url_open.h"
 #include "render/animation/animation.h"
 #include "render/animation/animation_manager.h"
 #include "render/scene/input_area.h"
@@ -72,6 +73,22 @@ namespace {
     return kDirs[static_cast<std::size_t>(index)];
   }
 
+  std::string alertSeverityLabel(WeatherAlertSeverity severity) {
+    switch (severity) {
+    case WeatherAlertSeverity::Minor:
+      return i18n::tr("control-center.weather.alerts.severity.minor");
+    case WeatherAlertSeverity::Moderate:
+      return i18n::tr("control-center.weather.alerts.severity.moderate");
+    case WeatherAlertSeverity::Severe:
+      return i18n::tr("control-center.weather.alerts.severity.severe");
+    case WeatherAlertSeverity::Extreme:
+      return i18n::tr("control-center.weather.alerts.severity.extreme");
+    case WeatherAlertSeverity::Unknown:
+      return i18n::tr("control-center.weather.alerts.severity.unknown");
+    }
+    return {};
+  }
+
 } // namespace
 
 WeatherTab::WeatherTab(WeatherService* weather, ConfigService* config) : m_weather(weather), m_config(config) {
@@ -89,10 +106,37 @@ WeatherTab::WeatherTab(WeatherService* weather, ConfigService* config) : m_weath
 
 std::unique_ptr<Flex> WeatherTab::create() {
   const float scale = contentScale();
-  auto tab = ui::row({
+  auto tab = ui::column({
       .out = &m_rootLayout,
       .align = FlexAlign::Stretch,
       .gap = Style::spaceMd * scale,
+  });
+
+  tab->addChild(
+      ui::button({
+          .out = &m_alertButton,
+          .text = i18n::tr("control-center.weather.alerts.title"),
+          .glyph = "alert-triangle",
+          .fontSize = Style::fontSizeBody * scale,
+          .glyphSize = Style::fontSizeBody * scale,
+          .contentAlign = ButtonContentAlign::Start,
+          .variant = ButtonVariant::Primary,
+          .badge = std::string{},
+          .visible = false,
+          .onClick = [this] {
+            cancelForecastSlide();
+            m_showAlerts = !m_showAlerts;
+            PanelManager::instance().refresh();
+            PanelManager::instance().requestLayout();
+          },
+      })
+  );
+
+  auto weatherRow = ui::row({
+      .out = &m_weatherRow,
+      .align = FlexAlign::Stretch,
+      .gap = Style::spaceMd * scale,
+      .flexGrow = 1.0F,
   });
 
   auto leftColumn = ui::column({
@@ -311,7 +355,7 @@ std::unique_ptr<Flex> WeatherTab::create() {
 
   leftColumn->addChild(std::move(detailsCard));
 
-  tab->addChild(std::move(leftColumn));
+  weatherRow->addChild(std::move(leftColumn));
 
   auto forecastColumn = ui::column({
       .out = &m_forecastColumn,
@@ -457,8 +501,152 @@ std::unique_ptr<Flex> WeatherTab::create() {
   }
 
   forecastColumn->addChild(std::move(forecastRowsContainer));
-  tab->addChild(std::move(forecastColumn));
+  weatherRow->addChild(std::move(forecastColumn));
+  tab->addChild(std::move(weatherRow));
+
+  auto alertScroll = ui::scrollView({
+      .out = &m_alertScroll,
+      .contentScale = scale,
+      .scrollbarVisible = true,
+      .viewportPaddingH = 0.0F,
+      .viewportPaddingV = 0.0F,
+      .fillWidth = true,
+      .fillHeight = true,
+      .flexGrow = 1.0F,
+      .visible = false,
+      .configure = [](ScrollView& scroll) {
+        scroll.clearFill();
+        scroll.clearBorder();
+      },
+  });
+  alertScroll->content()->setDirection(FlexDirection::Vertical);
+  alertScroll->content()->setAlign(FlexAlign::Stretch);
+  alertScroll->content()->setGap(Style::spaceMd * scale);
+  tab->addChild(std::move(alertScroll));
   return tab;
+}
+
+void WeatherTab::syncAlertView() {
+  if (m_alertButton == nullptr || m_alertScroll == nullptr || m_weather == nullptr) {
+    return;
+  }
+  const auto& service = m_weather->alerts();
+  const auto count = service.alerts().size();
+  const auto status = service.status();
+  const bool visible = status != WeatherAlertStatus::Disabled && (count != 0 || status != WeatherAlertStatus::Ready);
+  if (!visible) {
+    m_showAlerts = false;
+  }
+  if (visible) {
+    std::string text;
+    auto variant = ButtonVariant::Ghost;
+    if (count != 0) {
+      const auto& first = service.alerts().front();
+      text = status == WeatherAlertStatus::Unavailable
+          ? i18n::tr("control-center.weather.alerts.stale", "headline", first.headline)
+          : first.headline;
+      variant = first.severity >= WeatherAlertSeverity::Severe ? ButtonVariant::Destructive : ButtonVariant::Primary;
+    } else {
+      text = i18n::tr(
+          status == WeatherAlertStatus::Loading ? "control-center.weather.alerts.loading"
+                                                : "control-center.weather.alerts.unavailable"
+      );
+    }
+    m_alertButton->setText(text);
+    m_alertButton->setGlyph(m_showAlerts ? "chevron-up" : "alert-triangle");
+    m_alertButton->setVariant(variant);
+    m_alertButton->setBadge(count > 1 ? std::to_string(count) : std::string{});
+    m_alertButton->setTooltip(
+        i18n::tr(m_showAlerts ? "control-center.weather.alerts.forecast" : "control-center.weather.alerts.details")
+    );
+  }
+  m_alertButton->setVisible(visible);
+  m_weatherRow->setVisible(!m_showAlerts);
+  m_alertScroll->setVisible(m_showAlerts);
+}
+
+void WeatherTab::rebuildAlertList(float contentWidth) {
+  uiAssertNotRendering("WeatherTab::rebuildAlertList");
+  const auto& service = m_weather->alerts();
+  if (m_alertRevision == service.revision() && m_alertListWidth == contentWidth) {
+    return;
+  }
+  m_alertRevision = service.revision();
+  m_alertListWidth = contentWidth;
+  auto* list = m_alertScroll->content();
+  while (!list->children().empty()) {
+    list->removeChild(list->children().front().get());
+  }
+  const float scale = contentScale();
+  const float width = std::max(1.0F, contentWidth - m_alertScroll->scrollbarGutter());
+  auto addText = [scale](Flex& parent, const std::string& text, ColorRole role, float maxWidth, bool bold = false) {
+    parent.addChild(
+        ui::label({
+            .text = text,
+            .fontSize = Style::fontSizeBody * scale,
+            .fontWeight = bold ? FontWeight::Bold : FontWeight::Normal,
+            .color = colorSpecFromRole(role),
+            .maxWidth = maxWidth,
+            .maxLines = 0,
+        })
+    );
+  };
+
+  if (service.status() == WeatherAlertStatus::Loading) {
+    addText(*list, i18n::tr("control-center.weather.alerts.loading"), ColorRole::OnSurfaceVariant, width);
+  } else if (service.status() == WeatherAlertStatus::Unavailable) {
+    addText(*list, i18n::tr("control-center.weather.alerts.unavailable"), ColorRole::OnSurfaceVariant, width);
+  } else if (service.alerts().empty()) {
+    addText(*list, i18n::tr("control-center.weather.alerts.empty"), ColorRole::OnSurfaceVariant, width);
+  }
+
+  for (const auto& alert : service.alerts()) {
+    auto card = ui::column({
+        .align = FlexAlign::Stretch,
+        .gap = Style::spaceSm * scale,
+        .padding = Style::spaceMd * scale,
+        .configure = [scale, opacity = panelCardOpacity()](Flex& column) {
+          applySectionCardStyle(column, scale, opacity);
+        },
+    });
+    const float innerWidth = std::max(1.0F, width - 2.0F * Style::spaceMd * scale);
+    const ColorRole tone = alert.severity >= WeatherAlertSeverity::Severe ? ColorRole::Error : ColorRole::Tertiary;
+    addText(*card, alert.headline, tone, innerWidth, true);
+    addText(
+        *card,
+        i18n::tr(
+            "control-center.weather.alerts.issuer-severity", "issuer", alert.issuer, "severity",
+            alertSeverityLabel(alert.severity)
+        ),
+        ColorRole::OnSurfaceVariant, innerWidth
+    );
+    const auto formatTime = [](std::chrono::system_clock::time_point time) {
+      return formatLocalUnixTime(
+          std::chrono::duration_cast<std::chrono::seconds>(time.time_since_epoch()).count(), "%x %H:%M"
+      );
+    };
+    const std::string start = formatTime(alert.startsAt);
+    const std::string validity = alert.expiresAt
+        ? i18n::tr("control-center.weather.alerts.validity", "start", start, "end", formatTime(*alert.expiresAt))
+        : i18n::tr("control-center.weather.alerts.start", "start", start);
+    addText(*card, validity, ColorRole::OnSurfaceVariant, innerWidth);
+    if (!alert.description.empty()) {
+      addText(*card, alert.description, ColorRole::OnSurface, innerWidth);
+    }
+    if (!alert.instruction.empty()) {
+      addText(*card, alert.instruction, ColorRole::OnSurface, innerWidth);
+    }
+    list->addChild(std::move(card));
+  }
+  list->addChild(
+      ui::button({
+          .text = i18n::tr("control-center.weather.alerts.source"),
+          .glyph = "external-link",
+          .fontSize = Style::fontSizeCaption * scale,
+          .variant = ButtonVariant::Ghost,
+          .onClick = [] { net::openInBrowser(std::string(WeatherAlertService::providerUrl)); },
+      })
+  );
 }
 
 void WeatherTab::cancelForecastSlide() {
@@ -558,6 +746,14 @@ void WeatherTab::beginForecastSlideIn() {
 
 void WeatherTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeight) {
   if (m_rootLayout == nullptr || m_currentText == nullptr || m_forecastColumn == nullptr) {
+    return;
+  }
+
+  syncAlertView();
+  if (m_showAlerts) {
+    rebuildAlertList(contentWidth);
+    m_rootLayout->setSize(contentWidth, bodyHeight);
+    m_rootLayout->layout(renderer);
     return;
   }
 
@@ -801,6 +997,7 @@ void WeatherTab::showLocationPrompt(bool show) {
 
 void WeatherTab::onClose() {
   m_rootLayout = nullptr;
+  m_weatherRow = nullptr;
   m_leftColumn = nullptr;
   m_currentCard = nullptr;
   m_glyphColumn = nullptr;
@@ -810,6 +1007,11 @@ void WeatherTab::onClose() {
   m_locationPromptGlyph = nullptr;
   m_locationPromptBody = nullptr;
   m_forecastColumn = nullptr;
+  m_alertButton = nullptr;
+  m_alertScroll = nullptr;
+  m_showAlerts = false;
+  m_alertRevision = 0;
+  m_alertListWidth = 0.0F;
   m_forecastViewPicker = nullptr;
   m_statusLabel = nullptr;
   m_currentGlyph = nullptr;
@@ -846,11 +1048,19 @@ void WeatherTab::onClose() {
 }
 
 void WeatherTab::sync(Renderer& renderer) {
+  syncAlertView();
+  if (m_showAlerts && m_weather->alerts().revision() != m_alertRevision) {
+    PanelManager::instance().requestLayout();
+  }
   if (m_statusLabel == nullptr
       || m_currentGlyph == nullptr
       || m_currentTempLabel == nullptr
       || m_currentDescLabel == nullptr
       || m_updatedLabel == nullptr) {
+    return;
+  }
+
+  if (m_showAlerts) {
     return;
   }
 
@@ -1322,7 +1532,10 @@ void WeatherTab::hideEffect() {
 }
 
 void WeatherTab::onFrameTick(float deltaMs, Renderer& renderer) {
-  if (m_effectNode == nullptr || !m_effectNode->visible() || m_activeEffect == WeatherEffectType::None) {
+  if (m_showAlerts
+      || m_effectNode == nullptr
+      || !m_effectNode->visible()
+      || m_activeEffect == WeatherEffectType::None) {
     return;
   }
   const float deltaSeconds = deltaMs * 0.001F;

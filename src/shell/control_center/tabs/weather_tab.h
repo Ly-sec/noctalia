@@ -10,6 +10,7 @@
 #include <cstdint>
 
 class Box;
+class Button;
 class WeatherEffectNode;
 class Flex;
 class Glyph;
@@ -17,6 +18,7 @@ class InputArea;
 class Label;
 class Separator;
 class Segmented;
+class ScrollView;
 class WeatherService;
 class ConfigService;
 struct WeatherSnapshot;
@@ -38,6 +40,8 @@ private:
   void doLayout(Renderer& renderer, float contentWidth, float bodyHeight) override;
   void doUpdate(Renderer& renderer) override;
   void sync(Renderer& renderer);
+  void syncAlertView();
+  void rebuildAlertList(float contentWidth);
   void beginForecastSlideOut(ForecastView nextView);
   void beginForecastSlideIn();
   void applyForecastSlide(float progress, bool slidingIn);
@@ -57,6 +61,7 @@ private:
   WeatherService* m_weather = nullptr;
   ConfigService* m_config = nullptr;
   Flex* m_rootLayout = nullptr;
+  Flex* m_weatherRow = nullptr;
   Flex* m_leftColumn = nullptr;
   Flex* m_currentCard = nullptr;
   Flex* m_glyphColumn = nullptr;
@@ -67,6 +72,11 @@ private:
   Label* m_locationPromptBody = nullptr;
   Flex* m_forecastColumn = nullptr;
   Flex* m_forecastRowsContainer = nullptr;
+  Button* m_alertButton = nullptr;
+  ScrollView* m_alertScroll = nullptr;
+  bool m_showAlerts = false;
+  std::uint64_t m_alertRevision = 0;
+  float m_alertListWidth = 0.0F;
   Segmented* m_forecastViewPicker = nullptr;
   Label* m_statusLabel = nullptr;
   Glyph* m_currentGlyph = nullptr;

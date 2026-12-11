@@ -37,6 +37,7 @@ namespace noctalia::config::schema {
     static const Schema<WeatherConfig> s = {
         field(&WeatherConfig::enabled, "enabled"),
         field(&WeatherConfig::effects, "effects"),
+        field(&WeatherConfig::alerts, "alerts"),
         field(&WeatherConfig::refreshMinutes, "refresh_minutes", kRefreshMinutesRange),
         field(&WeatherConfig::unit, "unit"),
     };
